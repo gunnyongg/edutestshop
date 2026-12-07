@@ -19,3 +19,15 @@
 - 하단 사업자 정보 입력
 
 강의·강사·가격은 예시 데이터입니다.
+
+## 고객 문의 메일 (api/inquiry.js)
+문의 양식을 보내면 Vercel 서버 함수가 Gmail로 두 통을 보냅니다.
+- 운영자(kunnerkim@gmail.com)에게 문의 메일. 답장 주소가 고객 이메일이라 답장하면 고객에게 갑니다.
+- 고객에게 접수 확인 메일(접수번호 포함).
+
+Vercel 프로젝트 Settings → Environment Variables에 다음을 넣어야 동작합니다.
+| 이름 | 값 |
+|---|---|
+| GMAIL_USER | kunnerkim@gmail.com |
+| GMAIL_APP_PASSWORD | Google 계정의 앱 비밀번호 16자리 |
+| INQUIRY_TO | (선택) 문의를 받을 주소. 기본값 kunnerkim@gmail.com |
