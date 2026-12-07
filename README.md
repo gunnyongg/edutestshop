@@ -28,8 +28,9 @@
 Vercel 프로젝트 Settings → Environment Variables:
 | 이름 | 값 |
 |---|---|
-| RESEND_API_KEY | Resend API 키 (re_로 시작) |
-| MAIL_FROM | (도메인 인증 후) 예: help@kunner.shop. 비우면 onboarding@resend.dev |
-| INQUIRY_TO | (선택) 문의를 받을 주소. 기본값 kunnerkim@gmail.com |
+| RESEND_API_KEY | Resend API 키 (re_로 시작). 저장소에 절대 넣지 말 것 |
+| COMPLAINT_TO | 문의를 받을 이메일 (예: kunnerkim@gmail.com). COMPLIAINT_TO, INQUIRY_TO도 인식 |
+| COMPLAINT_FROM | 고객이 접수 확인 메일에 답장하면 받을 이메일 (예: kunnerkim@gmail.com) |
+| MAIL_FROM | (선택) 보내는 주소. 기본값 no-reply@kunner.shop |
 
-도메인 인증 전(onboarding@resend.dev)에는 Resend 가입 이메일로만 보낼 수 있어서, 고객 접수 확인 메일은 kunner.shop 도메인을 Resend에서 인증한 뒤부터 발송됩니다.
+보내는 주소는 Resend에서 인증한 kunner.shop 도메인이어야 합니다. 도메인 인증이 안 된 상태에서는 운영자 메일만 onboarding@resend.dev로 보내고, 고객 접수 확인 메일은 보내지 않습니다.

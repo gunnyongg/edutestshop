@@ -1,15 +1,27 @@
 // 고객 문의 접수 API (Vercel 서버 함수)
-// 1) 운영자(INQUIRY_TO)에게 문의 메일 발송 — 답장 주소는 고객 이메일
+// 1) 운영자(COMPLAINT_TO)에게 문의 메일 발송 — 답장 주소는 고객 이메일
 // 2) 고객에게 접수 확인 메일 발송
 // 메일 발송: Resend (https://resend.com)
-// 필요한 환경 변수: RESEND_API_KEY, (선택) MAIL_FROM, INQUIRY_TO, SITE_NAME
+// Vercel 환경 변수
+//   RESEND_API_KEY  Resend API 키 (필수)
+//   COMPLAINT_TO    문의를 받을 이메일 (COMPLIAINT_TO, INQUIRY_TO도 인식)
+//   COMPLAINT_FROM  고객이 답장할 때 받을 이메일 (접수 확인 메일의 답장 주소)
+//   MAIL_FROM       (선택) 보내는 주소. 기본값 no-reply@kunner.shop
 const { Resend } = require('resend');
 
 const SITE = process.env.SITE_NAME || '배움상점';
-const TO = process.env.INQUIRY_TO || 'kunnerkim@gmail.com';
-// 보내는 주소. kunner.shop 도메인을 Resend에서 인증하기 전에는 onboarding@resend.dev만 쓸 수 있고,
-// 이 주소로는 Resend 가입 이메일로만 보낼 수 있습니다(고객 접수 확인 메일은 도메인 인증 후 발송됨).
-const FROM_ADDR = process.env.MAIL_FROM || 'onboarding@resend.dev';
+const env = (...k) => k.map(x => (process.env[x] || '').trim()).find(Boolean);
+const TO = env('COMPLAINT_TO', 'COMPLIAINT_TO', 'INQUIRY_TO') || 'kunnerkim@gmail.com';
+const REPLY_TO = env('COMPLAINT_FROM') || TO;
+// 보내는 주소는 Resend에서 인증한 도메인(kunner.shop)이어야 합니다. gmail.com 주소로는 보낼 수 없습니다.
+const pickFrom = () => {
+  const m = env('MAIL_FROM');
+  if (m) return m;
+  if (/@kunner\.shop$/i.test(REPLY_TO)) return REPLY_TO;
+  return 'no-reply@kunner.shop';
+};
+const FROM_ADDR = pickFrom();
+const TEST_FROM = 'onboarding@resend.dev'; // 도메인 인증이 안 됐을 때 운영자 메일용 예비 주소
 const TYPES = ['수강·강의 내용', '결제·환불', '멤버십', '계정·로그인', '단체·기업 수강', '기타'];
 
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,7 +79,7 @@ module.exports = async (req, res) => {
   const resend = new Resend(process.env.RESEND_API_KEY);
   const send = async (msg, key) => {
     const { data, error } = await resend.emails.send(msg, { idempotencyKey: key });
-    if (error) throw new Error(error.name + ': ' + error.message);
+    if (error) { const e = new Error(error.name + ': ' + error.message); e.domain = /domain|verif/i.test(error.message || ''); throw e; }
     return data;
   };
   const from = `${SITE} <${FROM_ADDR}>`;
@@ -79,9 +91,8 @@ module.exports = async (req, res) => {
   ]);
 
   // 1) 운영자에게 — 실패하면 접수 실패로 처리
-  try {
-    await send({
-      from: `${SITE} 문의 - ${d.name.replace(/[<>"]/g, '')} <${FROM_ADDR}>`,
+  const adminMail = addr => ({
+      from: `${SITE} 문의 - ${d.name.replace(/[<>"]/g, '')} <${addr}>`,
       to: [TO],
       replyTo: d.email,
       subject: `[${SITE} 문의 ${no}] ${d.type} · ${d.subject}`,
@@ -90,7 +101,15 @@ module.exports = async (req, res) => {
 <div style="margin:16px 0;padding:14px;background:#f6f5f2;border-radius:8px;white-space:normal">${nl2br(d.message)}</div>
 <a href="${esc(replyLink)}" style="display:inline-block;background:#141414;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:700">고객에게 답장하기</a>
 <p style="font-size:12px;color:#62646a;margin-top:12px">Gmail에서 '답장'을 누르거나 이 버튼을 누르면 고객(${esc(d.email)})에게 답장이 갑니다.</p>`),
-    }, `admin-${no}`);
+    });
+  try {
+    try {
+      await send(adminMail(FROM_ADDR), `admin-${no}`);
+    } catch (e) {
+      if (!e.domain) throw e;
+      console.error('도메인 미인증, 예비 주소로 재시도:', e.message);
+      await send(adminMail(TEST_FROM), `admin-test-${no}`);
+    }
   } catch (e) {
     console.error('inquiry admin mail error', e && e.message);
     return res.status(502).json({ ok: false, error: '메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.' });
@@ -102,13 +121,13 @@ module.exports = async (req, res) => {
     await send({
       from,
       to: [d.email],
-      replyTo: TO,
+      replyTo: REPLY_TO,
       subject: `[${SITE}] 문의가 접수되었습니다 (${no})`,
-      text: `${d.name}님, 문의가 접수되었습니다.\n\n접수번호: ${no}\n제목: ${d.subject}\n\n영업일 기준 1일 안에 이 주소로 답변드리겠습니다.\n추가로 전할 내용이 있으면 이 메일에 답장해 주세요.\n\n--- 문의 내용 ---\n${d.message}\n\n${SITE} 고객센터 ${TO}`,
+      text: `${d.name}님, 문의가 접수되었습니다.\n\n접수번호: ${no}\n제목: ${d.subject}\n\n영업일 기준 1일 안에 이 주소로 답변드리겠습니다.\n추가로 전할 내용이 있으면 이 메일에 답장해 주세요.\n\n--- 문의 내용 ---\n${d.message}\n\n${SITE} 고객센터 ${REPLY_TO}`,
       html: frame('문의 접수 안내', `<p><b>${esc(d.name)}</b>님, 문의가 접수되었습니다.<br>영업일 기준 1일 안에 이 주소로 답변드리겠습니다.</p>
 ${table([['접수번호', no], ['문의 유형', d.type], ['관련 강의', d.course], ['제목', d.subject]])}
 <div style="margin:16px 0;padding:14px;background:#f6f5f2;border-radius:8px">${nl2br(d.message)}</div>
-<p style="font-size:13px;color:#62646a">추가로 전할 내용이 있으면 이 메일에 그대로 답장해 주세요.<br>${esc(SITE)} 고객센터 · ${esc(TO)}</p>`),
+<p style="font-size:13px;color:#62646a">추가로 전할 내용이 있으면 이 메일에 그대로 답장해 주세요.<br>${esc(SITE)} 고객센터 · ${esc(REPLY_TO)}</p>`),
     }, `confirm-${no}`);
   } catch (e) {
     confirmSent = false;
