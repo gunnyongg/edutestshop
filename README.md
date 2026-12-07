@@ -21,6 +21,8 @@
 강의·강사·가격은 예시 데이터입니다.
 
 ## 고객 문의 메일 (api/inquiry.js, Resend)
+메일 틀·보내는 주소·발송 헬퍼는 `api/_mail.js`에 모여 있고 결제 완료 메일도 같은 모듈을 씁니다.
+
 문의 양식을 보내면 Vercel 서버 함수가 Resend로 두 통을 보냅니다.
 - 운영자(kunnerkim@gmail.com)에게 문의 메일. 답장 주소가 고객 이메일이라 Gmail에서 '답장'하면 고객에게 갑니다.
 - 고객에게 접수 확인 메일(접수번호 포함). 실패해도 문의 접수는 성공으로 처리합니다.
@@ -39,6 +41,11 @@ Vercel 프로젝트 Settings → Environment Variables:
 - `api/checkout.js`: 서버 가격표(`api/_catalog.js`)로 금액을 계산해 Stripe Checkout 결제 페이지를 만듭니다. 강의는 단건 결제, 멤버십은 월 정기결제(KRW).
 - `api/verify.js`: 결제 후 돌아오면 Stripe에서 결제 완료를 확인하고 강의·멤버십을 지급합니다.
 - `api/cancel.js`: 멤버십 해지 시 Stripe 구독을 취소합니다.
+- 결제 완료 메일: `api/verify.js`가 결제를 확인하면 고객(Stripe 결제 페이지에 입력한 이메일)에게 Resend로 결제 완료 안내 메일을 보냅니다.
+  - 내용: 이름, 주문번호, 결제 일시(한국 시간), 구매 항목과 항목별 금액, 총 결제 금액, 내 강의실(강의) 또는 포함 강의(멤버십) 버튼, 문의처. 테스트 모드 결제는 메일 상단에 테스트 결제 안내가 붙습니다.
+  - 보내는 주소와 답장 주소는 문의 메일과 같습니다(`MAIL_FROM` → `COMPLAINT_FROM`이 @kunner.shop이면 그 주소 → no-reply@kunner.shop, 답장은 `COMPLAINT_FROM`).
+  - 중복 발송 방지: Resend idempotency 키 `order-<세션 ID>`를 쓰고, 발송 후 강의 결제는 PaymentIntent, 멤버십은 Subscription의 metadata에 `receipt_sent=1`을 남겨 새로고침·재확인 때 다시 보내지 않습니다.
+  - 메일 발송이 실패해도 결제 확인과 강의 지급은 정상 처리되고, 응답의 `receiptSent`만 false가 됩니다.
 - 멤버십 회원가는 Stripe에서 구독이 실제로 활성일 때만 적용됩니다.
 
 Vercel 환경 변수:

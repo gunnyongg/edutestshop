@@ -2,49 +2,15 @@
 // 1) 운영자(COMPLAINT_TO)에게 문의 메일 발송 — 답장 주소는 고객 이메일
 // 2) 고객에게 접수 확인 메일 발송
 // 메일 발송: Resend (https://resend.com)
-// Vercel 환경 변수
-//   RESEND_API_KEY  Resend API 키 (필수)
-//   COMPLAINT_TO    문의를 받을 이메일 (COMPLIAINT_TO, INQUIRY_TO도 인식)
-//   COMPLAINT_FROM  고객이 답장할 때 받을 이메일 (접수 확인 메일의 답장 주소)
-//   MAIL_FROM       (선택) 보내는 주소. 기본값 no-reply@kunner.shop
-const { Resend } = require('resend');
+// 환경 변수와 메일 틀·발송 헬퍼는 api/_mail.js에 있습니다.
+const { SITE, TO, REPLY_TO, FROM_ADDR, FROM, TEST_FROM, esc, clean, nl2br, frame, table, send } = require('./_mail');
 
-const SITE = process.env.SITE_NAME || '배움상점';
-const env = (...k) => k.map(x => (process.env[x] || '').trim()).find(Boolean);
-const TO = env('COMPLAINT_TO', 'COMPLIAINT_TO', 'INQUIRY_TO') || 'kunnerkim@gmail.com';
-const REPLY_TO = env('COMPLAINT_FROM') || TO;
-// 보내는 주소는 Resend에서 인증한 도메인(kunner.shop)이어야 합니다. gmail.com 주소로는 보낼 수 없습니다.
-const pickFrom = () => {
-  const m = env('MAIL_FROM');
-  if (m) return m;
-  if (/@kunner\.shop$/i.test(REPLY_TO)) return REPLY_TO;
-  return 'no-reply@kunner.shop';
-};
-const FROM_ADDR = pickFrom();
-const TEST_FROM = 'onboarding@resend.dev'; // 도메인 인증이 안 됐을 때 운영자 메일용 예비 주소
 const TYPES = ['수강·강의 내용', '결제·환불', '멤버십', '계정·로그인', '단체·기업 수강', '기타'];
-
-const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const clean = (s, n) => String(s || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n); // 헤더 주입 방지
-const nl2br = s => esc(s).replace(/\n/g, '<br>');
 
 function inquiryNo() {
   const d = new Date(Date.now() + 9 * 3600e3); // 한국 시간
   const ymd = d.toISOString().slice(2, 10).replace(/-/g, '');
   return 'Q' + ymd + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
-}
-
-function frame(title, inner) {
-  return `<div style="font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:560px;margin:0 auto;color:#141414;line-height:1.6">
-<div style="background:#ff5b1f;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0;font-weight:700">${esc(SITE)} · ${esc(title)}</div>
-<div style="border:1px solid #e6e6e3;border-top:0;padding:20px;border-radius:0 0 10px 10px">${inner}</div></div>`;
-}
-
-function table(rows) {
-  return `<table style="width:100%;border-collapse:collapse;font-size:14px">${rows
-    .filter(r => r[1])
-    .map(r => `<tr><th style="text-align:left;width:96px;padding:6px 8px;background:#f6f5f2;border:1px solid #e6e6e3;font-weight:600">${esc(r[0])}</th><td style="padding:6px 8px;border:1px solid #e6e6e3">${r[2] ? r[1] : esc(r[1])}</td></tr>`)
-    .join('')}</table>`;
 }
 
 module.exports = async (req, res) => {
@@ -76,13 +42,6 @@ module.exports = async (req, res) => {
   const quoted = `\n\n\n--- ${when} ${d.name}님의 문의 ---\n${d.message}`;
   const replyLink = `mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(replySubject)}&body=${encodeURIComponent(`${d.name}님, 안녕하세요. ${SITE}입니다.\n\n` + quoted)}`;
 
-  const resend = new Resend(process.env.RESEND_API_KEY);
-  const send = async (msg, key) => {
-    const { data, error } = await resend.emails.send(msg, { idempotencyKey: key });
-    if (error) { const e = new Error(error.name + ': ' + error.message); e.domain = /domain|verif/i.test(error.message || ''); throw e; }
-    return data;
-  };
-  const from = `${SITE} <${FROM_ADDR}>`;
 
   const info = table([
     ['접수번호', no], ['접수 시각', when], ['이름', d.name],
@@ -119,7 +78,7 @@ module.exports = async (req, res) => {
   let confirmSent = true;
   try {
     await send({
-      from,
+      from: FROM,
       to: [d.email],
       replyTo: REPLY_TO,
       subject: `[${SITE}] 문의가 접수되었습니다 (${no})`,
