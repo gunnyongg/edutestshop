@@ -295,7 +295,7 @@ async function sendInquiry(data){
   try{
     const r=await fetch('/api/inquiry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,courseTitle:data.course?byId(data.course).t:''})});
     const j=await r.json().catch(()=>({}));
-    return r.ok&&j.ok?{ok:true,no:j.no}:{ok:false,error:j.error};
+    return r.ok&&j.ok?{ok:true,no:j.no,confirmSent:j.confirmSent!==false}:{ok:false,error:j.error};
   }catch(e){return{ok:false}}
 }
 function inquiry(courseId){
@@ -326,7 +326,7 @@ function inquiry(courseId){
     const r=await sendInquiry(data);
     if(!r.ok){b.classList.remove('busy');b.textContent='문의 접수하기';return err(r.error||'접수에 실패했습니다. 잠시 후 다시 시도해 주세요.')}
     S.user={name:data.name,email:data.email};save();
-    openModal(`${head('접수 완료')}<div class="done"><div class="ok">✓</div><h3>문의가 접수되었습니다</h3><p class="mut">접수번호 ${r.no}<br>접수 확인 메일을 ${esc(data.email)}로 보냈습니다.<br>답변도 같은 주소로 드릴게요.</p><div class="acts"><button class="btn acc" data-close="1">확인</button></div><p class="note" style="margin-top:14px">메일이 보이지 않으면 스팸함을 확인해 주세요.</p></div>`);
+    openModal(`${head('접수 완료')}<div class="done"><div class="ok">✓</div><h3>문의가 접수되었습니다</h3><p class="mut">접수번호 ${r.no}<br>${r.confirmSent?`접수 확인 메일을 ${esc(data.email)}로 보냈습니다.<br>답변도 같은 주소로 드릴게요.`:`답변은 ${esc(data.email)}로 드릴게요.`}</p><div class="acts"><button class="btn acc" data-close="1">확인</button></div>${r.confirmSent?'<p class="note" style="margin-top:14px">메일이 보이지 않으면 스팸함을 확인해 주세요.</p>':''}</div>`);
   });
 }
 function checkout(items,planKey){

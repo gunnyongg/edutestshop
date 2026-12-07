@@ -20,14 +20,16 @@
 
 강의·강사·가격은 예시 데이터입니다.
 
-## 고객 문의 메일 (api/inquiry.js)
-문의 양식을 보내면 Vercel 서버 함수가 Gmail로 두 통을 보냅니다.
-- 운영자(kunnerkim@gmail.com)에게 문의 메일. 답장 주소가 고객 이메일이라 답장하면 고객에게 갑니다.
-- 고객에게 접수 확인 메일(접수번호 포함).
+## 고객 문의 메일 (api/inquiry.js, Resend)
+문의 양식을 보내면 Vercel 서버 함수가 Resend로 두 통을 보냅니다.
+- 운영자(kunnerkim@gmail.com)에게 문의 메일. 답장 주소가 고객 이메일이라 Gmail에서 '답장'하면 고객에게 갑니다.
+- 고객에게 접수 확인 메일(접수번호 포함). 실패해도 문의 접수는 성공으로 처리합니다.
 
-Vercel 프로젝트 Settings → Environment Variables에 다음을 넣어야 동작합니다.
+Vercel 프로젝트 Settings → Environment Variables:
 | 이름 | 값 |
 |---|---|
-| GMAIL_USER | kunnerkim@gmail.com |
-| GMAIL_APP_PASSWORD | Google 계정의 앱 비밀번호 16자리 |
+| RESEND_API_KEY | Resend API 키 (re_로 시작) |
+| MAIL_FROM | (도메인 인증 후) 예: help@kunner.shop. 비우면 onboarding@resend.dev |
 | INQUIRY_TO | (선택) 문의를 받을 주소. 기본값 kunnerkim@gmail.com |
+
+도메인 인증 전(onboarding@resend.dev)에는 Resend 가입 이메일로만 보낼 수 있어서, 고객 접수 확인 메일은 kunner.shop 도메인을 Resend에서 인증한 뒤부터 발송됩니다.

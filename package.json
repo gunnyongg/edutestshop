@@ -1,6 +1,10 @@
 {
   "name": "edutestshop",
   "private": true,
-  "engines": { "node": ">=18" },
-  "dependencies": { "nodemailer": "^6.9.16" }
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "resend": "^6.42.0"
+  }
 }
