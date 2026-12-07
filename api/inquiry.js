@@ -123,11 +123,12 @@ module.exports = async (req, res) => {
       to: [d.email],
       replyTo: REPLY_TO,
       subject: `[${SITE}] 문의가 접수되었습니다 (${no})`,
-      text: `${d.name}님, 문의가 접수되었습니다.\n\n접수번호: ${no}\n제목: ${d.subject}\n\n영업일 기준 1일 안에 이 주소로 답변드리겠습니다.\n추가로 전할 내용이 있으면 이 메일에 답장해 주세요.\n\n--- 문의 내용 ---\n${d.message}\n\n${SITE} 고객센터 ${REPLY_TO}`,
+      text: `${d.name}님, 문의가 접수되었습니다.\n\n접수번호: ${no}\n제목: ${d.subject}\n\n영업일 기준 1일 안에 이 주소로 답변드리겠습니다.\n이 메일은 발신 전용입니다. 추가로 전할 내용은 ${REPLY_TO}로 보내 주세요(접수번호 ${no} 포함).\n\n--- 문의 내용 ---\n${d.message}\n\n${SITE} 고객센터 ${REPLY_TO}`,
       html: frame('문의 접수 안내', `<p><b>${esc(d.name)}</b>님, 문의가 접수되었습니다.<br>영업일 기준 1일 안에 이 주소로 답변드리겠습니다.</p>
 ${table([['접수번호', no], ['문의 유형', d.type], ['관련 강의', d.course], ['제목', d.subject]])}
 <div style="margin:16px 0;padding:14px;background:#f6f5f2;border-radius:8px">${nl2br(d.message)}</div>
-<p style="font-size:13px;color:#62646a">추가로 전할 내용이 있으면 이 메일에 그대로 답장해 주세요.<br>${esc(SITE)} 고객센터 · ${esc(REPLY_TO)}</p>`),
+<a href="mailto:${esc(REPLY_TO)}?subject=${encodeURIComponent(`Re: [${SITE} 문의 ${no}] ${d.subject}`)}" style="display:inline-block;background:#ff5b1f;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:700">고객센터에 추가 문의하기</a>
+<p style="font-size:13px;color:#62646a">이 메일은 발신 전용 주소에서 보냈습니다. 추가로 전할 내용은 위 버튼을 누르거나 <a href="mailto:${esc(REPLY_TO)}">${esc(REPLY_TO)}</a>로 보내 주세요. 접수번호 ${no}를 함께 적어 주시면 빠르게 확인합니다.</p>`),
     }, `confirm-${no}`);
   } catch (e) {
     confirmSent = false;
