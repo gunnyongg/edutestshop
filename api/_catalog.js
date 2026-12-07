@@ -36,16 +36,6 @@ function stripe() {
   return client;
 }
 
-// 브라우저가 "나는 이 멤버십 회원"이라고 주장하면 Stripe에서 실제 구독 상태를 확인
-async function activePlan(subId) {
-  if (!subId || !/^sub_/.test(subId)) return null;
-  try {
-    const sub = await stripe().subscriptions.retrieve(subId);
-    if (!['active', 'trialing'].includes(sub.status)) return null;
-    return PLANS[sub.metadata.plan] ? sub.metadata.plan : null;
-  } catch { return null; }
-}
-
 function body(req) {
   let b = req.body || {};
   if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = {}; } }
@@ -57,4 +47,4 @@ function origin(req) {
   return `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 }
 
-module.exports = { LV, COURSES, PLANS, unitPrice, stripe, activePlan, body, origin };
+module.exports = { LV, COURSES, PLANS, unitPrice, stripe, body, origin };

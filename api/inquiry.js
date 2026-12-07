@@ -27,7 +27,6 @@ module.exports = async (req, res) => {
   const d = {
     name: clean(b.name, 40),
     email: clean(b.email, 120),
-    phone: clean(b.phone, 20),
     type: TYPES.includes(b.type) ? b.type : '기타',
     course: clean(b.courseTitle, 80),
     subject: clean(b.subject, 60),
@@ -46,7 +45,7 @@ module.exports = async (req, res) => {
   const info = table([
     ['접수번호', no], ['접수 시각', when], ['이름', d.name],
     ['이메일', `<a href="mailto:${esc(d.email)}">${esc(d.email)}</a>`, true],
-    ['연락처', d.phone], ['문의 유형', d.type], ['관련 강의', d.course], ['제목', d.subject],
+    ['문의 유형', d.type], ['관련 강의', d.course], ['제목', d.subject],
   ]);
 
   // 1) 운영자에게 — 실패하면 접수 실패로 처리
@@ -55,7 +54,7 @@ module.exports = async (req, res) => {
       to: [TO],
       replyTo: d.email,
       subject: `[${SITE} 문의 ${no}] ${d.type} · ${d.subject}`,
-      text: `새 고객 문의\n\n접수번호: ${no}\n접수 시각: ${when}\n이름: ${d.name}\n이메일: ${d.email}\n연락처: ${d.phone || '-'}\n유형: ${d.type}\n관련 강의: ${d.course || '-'}\n제목: ${d.subject}\n\n${d.message}\n\n고객에게 답장: ${d.email}`,
+      text: `새 고객 문의\n\n접수번호: ${no}\n접수 시각: ${when}\n이름: ${d.name}\n이메일: ${d.email}\n유형: ${d.type}\n관련 강의: ${d.course || '-'}\n제목: ${d.subject}\n\n${d.message}\n\n고객에게 답장: ${d.email}`,
       html: frame('새 고객 문의', `${info}
 <div style="margin:16px 0;padding:14px;background:#f6f5f2;border-radius:8px;white-space:normal">${nl2br(d.message)}</div>
 <a href="${esc(replyLink)}" style="display:inline-block;background:#141414;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:700">고객에게 답장하기</a>

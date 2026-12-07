@@ -45,6 +45,7 @@ html{scroll-padding-top:72px;scroll-behavior:smooth}
   <a class="logo" href="#top"><i>배</i>배움상점</a>
   <nav class="nav"><a href="#courses">전체 강의</a><a href="#membership">멤버십</a><a href="#my">내 강의실</a><a href="#contact" data-ask="">문의하기</a></nav>
   <span class="plan-tag" id="planTag">멤버십 없음</span>
+  <button class="btn ghost" id="authBtn" data-auth="1" style="min-height:40px;padding:0 14px">로그인</button>
   <button class="btn cartbtn" id="openCart" aria-label="장바구니 열기">장바구니 <b id="cartCount">0</b></button>
 </div></header>
 
@@ -139,7 +140,7 @@ html{scroll-padding-top:72px;scroll-behavior:smooth}
 </style>
 <section class="band" id="my"><div class="wrap">
   <h2>내 강의실</h2>
-  <p class="mut" style="margin:8px 0 0">구매한 강의와 멤버십으로 담은 강의가 모여 있습니다. 수강 기록은 이 브라우저에 저장됩니다.</p>
+  <p class="mut" style="margin:8px 0 0">구매한 강의와 멤버십으로 담은 강의가 모여 있습니다. 로그인하면 어느 기기에서든 같은 강의실과 진도가 보입니다.</p>
   <div class="mylist" id="mylist"></div>
 </div></section>
 
@@ -226,9 +227,11 @@ const PLANS=[
 const $=s=>document.querySelector(s);
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={cart:[],own:{},plan:null,sub:null,user:{name:'',email:''}};
-try{const v=JSON.parse(localStorage.getItem('edushop')||'null');if(v)S=Object.assign(S,v)}catch(e){}
-const save=()=>{try{localStorage.setItem('edushop',JSON.stringify(S))}catch(e){}};
+// 브라우저에는 장바구니만 저장합니다. 보유 강의·멤버십·진도는 로그인 계정의 DB에서 불러옵니다.
+let S={cart:[],own:{},plan:null,user:null,pendingFree:[]};
+try{const v=JSON.parse(localStorage.getItem('edushop')||'null');if(v&&Array.isArray(v.cart))S.cart=v.cart.filter(id=>typeof id==='string').slice(0,50)}catch(e){}
+const save=()=>{try{localStorage.setItem('edushop',JSON.stringify({cart:S.cart}))}catch(e){}};
+save(); // 예전 버전이 저장한 이름·이메일·구매 기록을 지움
 const byId=id=>C.find(c=>c.id===id);
 const plan=()=>PLANS.find(p=>p.k===S.plan);
 const included=c=>!!plan()&&LV[c.lv]<=plan().r;
@@ -262,9 +265,11 @@ function renderPlans(){
   $('#planTag').textContent=plan()?plan().name+' 멤버십':'멤버십 없음';
 }
 function renderMy(){
+  if(!S.user){$('#mylist').innerHTML=`<div class="empty">${AUTH.ready?'로그인하면 내 강의실이 보입니다. <button class="btn acc" data-auth="1" style="margin-left:8px;min-height:40px">로그인</button>':'로그인 기능을 준비 중입니다.'}</div>`;return}
   const ids=Object.keys(S.own);
   $('#mylist').innerHTML=ids.length?ids.map(id=>{const c=byId(id),o=S.own[id],pct=Math.round(o.done.length/c.ch.length*100);const lost=o.src==='멤버십'&&!included(c);
    return `<div class="myrow">${cover(c,120)}<div><div class="meta"><span class="src">${o.src}${lost?' · 멤버십 만료':''}</span><span>${esc(c.who)}</span></div><b>${esc(c.t)}</b><div class="bar"><i style="width:${pct}%"></i></div><span class="note">${o.done.length}/${c.ch.length} 챕터 완료 · ${pct}%</span></div><button class="btn${lost?' ghost':''}" data-play="${id}"${lost?' disabled':''}>${pct===100?'다시 보기':o.done.length?'이어 보기':'수강 시작'}</button></div>`}).join(''):`<div class="empty">아직 담은 강의가 없습니다. <a href="#courses">강의를 둘러보세요.</a></div>`;
+  $('#mylist').insertAdjacentHTML('beforeend',`<p class="note" style="margin-top:16px">${esc(S.user.email)}로 로그인 중 · <button class="btn ghost" data-auth="1" style="min-height:34px;padding:0 10px">계정 관리</button></p>`);
 }
 function cartLines(){return S.cart.map(byId).filter(Boolean).map(c=>({c,u:included(c)?0:unit(c)}))}
 function renderCart(){
@@ -273,7 +278,8 @@ function renderCart(){
   $('#cartBody').innerHTML=L.length?L.map(({c,u})=>`<div class="ci">${cover(c,72)}<div><h4>${esc(c.t)}</h4><span class="note">${u===0?'멤버십 포함 · 0원':u<c.p?'멤버십 할인 '+won(u):won(u)}</span></div><button class="x" data-rm="${c.id}" aria-label="${esc(c.t)} 빼기">×</button></div>`).join(''):`<div class="empty" style="margin-top:12px">장바구니가 비어 있습니다.</div>`;
   $('#cartFoot').innerHTML=`<div class="sum"><span class="mut">정가 합계</span><span class="nw">${won(sub)}</span></div><div class="sum"><span class="mut">멤버십 혜택</span><span class="nw">−${won(sub-tot)}</span></div><div class="sum t"><span>결제 금액</span><span class="nw">${won(tot)}</span></div><button class="btn acc" id="goPay"${L.length?'':' disabled'}>${tot===0&&L.length?'내 강의실에 담기':'결제하기'}</button>`;
 }
-function all(){renderChips();renderGrid();renderPlans();renderMy();renderCart();$('#stCount').textContent=C.length;$('#stCat').textContent=Object.keys(CATS).length}
+function renderAuth(){const b=$('#authBtn');b.textContent=S.user?'내 계정':'로그인';b.setAttribute('aria-label',S.user?'내 계정 관리':'로그인')}
+function all(){renderAuth();renderChips();renderGrid();renderPlans();renderMy();renderCart();$('#stCount').textContent=C.length;$('#stCat').textContent=Object.keys(CATS).length}
 
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2400)}
 let lastFocus;
@@ -301,23 +307,21 @@ async function sendInquiry(data){
 function inquiry(courseId){
   const c=courseId?byId(courseId):null;
   openModal(`${head('1:1 문의')}<h3>무엇을 도와드릴까요?</h3><p class="mut" style="margin:0 0 4px">문의를 남기시면 영업일 기준 1일 안에 이메일로 답변드립니다.</p><form id="askForm" novalidate>
-   <div class="two"><div class="field"><label for="an">이름 <span class="req">*</span></label><input id="an" autocomplete="name" value="${esc(S.user.name)}"></div>
-   <div class="field"><label for="ae">답변 받을 이메일 <span class="req">*</span></label><input id="ae" type="email" autocomplete="email" value="${esc(S.user.email)}"></div></div>
-   <div class="two"><div class="field"><label for="ap">연락처 (선택)</label><input id="ap" type="tel" autocomplete="tel" placeholder="010-0000-0000"></div>
-   <div class="field"><label for="at">문의 유형 <span class="req">*</span></label><select id="at"><option value="">선택해 주세요</option>${ASK_TYPES.map(t=>`<option${c&&t==='수강·강의 내용'?' selected':''}>${t}</option>`).join('')}</select></div></div>
+   <div class="two"><div class="field"><label for="an">이름 <span class="req">*</span></label><input id="an" autocomplete="name"></div>
+   <div class="field"><label for="ae">답변 받을 이메일 <span class="req">*</span></label><input id="ae" type="email" autocomplete="email" value="${esc(S.user?S.user.email:'')}"></div></div>
+   <div class="field"><label for="at">문의 유형 <span class="req">*</span></label><select id="at"><option value="">선택해 주세요</option>${ASK_TYPES.map(t=>`<option${c&&t==='수강·강의 내용'?' selected':''}>${t}</option>`).join('')}</select></div>
    <div class="field"><label for="ac">관련 강의 (선택)</label><select id="ac"><option value="">선택 안 함</option>${C.map(x=>`<option value="${x.id}"${c&&x.id===c.id?' selected':''}>${esc(x.t)}</option>`).join('')}</select></div>
    <div class="field"><label for="as">제목 <span class="req">*</span></label><input id="as" maxlength="60"></div>
    <div class="field"><label for="am">문의 내용 <span class="req">*</span></label><textarea id="am" maxlength="1000" placeholder="문의하실 내용을 자세히 적어 주세요."></textarea><span class="cnt" id="amc">0 / 1000</span></div>
-   <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0 4px"><input type="checkbox" id="aagree" style="width:20px;height:20px;margin-top:2px"><span>문의 답변을 위한 개인정보(이름, 이메일, 연락처) 수집·이용에 동의합니다. <span class="req">*</span></span></label>
-   <p class="note" style="margin:0 0 8px">수집한 정보는 문의 처리 후 ____년간 보관한 뒤 파기합니다.</p>
+   <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0 4px"><input type="checkbox" id="aagree" style="width:20px;height:20px;margin-top:2px"><span>문의 답변을 위한 개인정보(이름, 이메일) 수집·이용에 동의합니다. <span class="req">*</span></span></label>
+   <p class="note" style="margin:0 0 8px">수집한 정보는 사이트 DB에 저장하지 않고 고객센터 메일로만 받으며, 문의 처리 후 1년간 보관한 뒤 파기합니다.</p>
    <input id="aweb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><div class="err" id="aerr"></div><button class="btn acc" id="asend" style="width:100%">문의 접수하기</button></form>`);
   const am=$('#am');am.addEventListener('input',()=>$('#amc').textContent=am.value.length+' / 1000');
   $('#askForm').addEventListener('submit',async e=>{e.preventDefault();
-    const data={name:$('#an').value.trim(),email:$('#ae').value.trim(),phone:$('#ap').value.trim(),type:$('#at').value,course:$('#ac').value,subject:$('#as').value.trim(),message:am.value.trim(),website:$('#aweb').value};
+    const data={name:$('#an').value.trim(),email:$('#ae').value.trim(),type:$('#at').value,course:$('#ac').value,subject:$('#as').value.trim(),message:am.value.trim(),website:$('#aweb').value};
     const err=m=>$('#aerr').textContent=m;
     if(!data.name)return err('이름을 입력해 주세요.');
     if(!/^\S+@\S+\.\S+$/.test(data.email))return err('답변 받을 이메일을 올바르게 입력해 주세요.');
-    if(data.phone&&!/^[0-9\-+ ]{9,15}$/.test(data.phone))return err('연락처는 숫자와 하이픈(-)으로 입력해 주세요.');
     if(!data.type)return err('문의 유형을 선택해 주세요.');
     if(!data.subject)return err('제목을 입력해 주세요.');
     if(data.message.length<10)return err('문의 내용을 10자 이상 적어 주세요.');
@@ -325,43 +329,34 @@ function inquiry(courseId){
     err('');data.agree=true;const b=$('#asend');b.classList.add('busy');b.textContent='접수 중…';
     const r=await sendInquiry(data);
     if(!r.ok){b.classList.remove('busy');b.textContent='문의 접수하기';return err(r.error||'접수에 실패했습니다. 잠시 후 다시 시도해 주세요.')}
-    S.user={name:data.name,email:data.email};save();
     openModal(`${head('접수 완료')}<div class="done"><div class="ok">✓</div><h3>문의가 접수되었습니다</h3><p class="mut">접수번호 ${r.no}<br>${r.confirmSent?`접수 확인 메일을 ${esc(data.email)}로 보냈습니다.<br>답변도 같은 주소로 드릴게요.`:`답변은 ${esc(data.email)}로 드릴게요.`}</p><div class="acts"><button class="btn acc" data-close="1">확인</button></div>${r.confirmSent?'<p class="note" style="margin-top:14px">메일이 보이지 않으면 스팸함을 확인해 주세요.</p>':''}</div>`);
   });
 }
 function checkout(items,planKey){
-  const L=planKey?[]:items.map(byId).map(c=>({c,u:included(c)?0:unit(c)}));
+  if(!S.user)return login(planKey?'멤버십을 시작하려면 먼저 로그인해 주세요.':'강의를 담거나 결제하려면 먼저 로그인해 주세요.');
+  const L=planKey?[]:items.map(byId).filter(c=>c&&!S.own[c.id]).map(c=>({c,u:included(c)?0:unit(c)}));
   const P=planKey&&PLANS.find(p=>p.k===planKey);
+  if(!P&&!L.length){toast('이미 내 강의실에 있는 강의입니다');return}
   const tot=P?P.p:L.reduce((a,x)=>a+x.u,0);
   const lines=P?`<li><span>${P.name} 멤버십 (월 정기결제)</span><span class="nw">${won(P.p)}</span></li>`:L.map(x=>`<li><span>${esc(x.c.t)}</span><span class="nw">${x.u===0?'멤버십 0원':won(x.u)}</span></li>`).join('');
   openModal(`${head('주문서')}<h3>${tot===0?'내 강의실에 담기':'결제하기'}</h3><ol class="cur">${lines}</ol><div class="sum t" style="margin-bottom:8px"><span>${P?'월 결제 금액':'최종 결제 금액'}</span><span class="nw">${won(tot)}</span></div><form id="payForm" novalidate>
-   <div class="field"><label for="fn">이름</label><input id="fn" autocomplete="name" value="${esc(S.user.name)}"></div>
-   <div class="field"><label for="fe">이메일 (영수증·수강 안내 발송)</label><input id="fe" type="email" autocomplete="email" value="${esc(S.user.email)}"></div>
-   <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="agree" style="width:20px;height:20px;margin-top:2px"><span>주문 내용과 환불 규정을 확인했으며 결제에 동의합니다.${P?' 멤버십은 매월 자동 결제되며 언제든 해지할 수 있습니다.':''}</span></label>
+   <p class="note" style="margin:0 0 8px">로그인 계정 <b>${esc(S.user.email)}</b>로 ${tot===0?'담습니다':'결제하고, 결제 완료 안내를 이 주소로 보냅니다'}.</p>
+   <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="agree" style="width:20px;height:20px;margin-top:2px"><span>주문 내용과 환불 규정을 확인했으며 ${tot===0?'내 강의실에 담는 데':'결제에'} 동의합니다.${P?' 멤버십은 매월 자동 결제되며 언제든 해지할 수 있습니다.':''}</span></label>
    <div class="err" id="err"></div><button class="btn acc" id="payBtn" style="width:100%">${tot===0?'0원으로 담기':won(tot)+' 결제하기'}</button>
-   ${tot>0?'<p class="note" style="margin:10px 0 0">Stripe 결제 페이지로 이동합니다. <b>테스트 모드</b>라 실제 돈은 나가지 않습니다. 테스트 카드: 4242 4242 4242 4242, 만료일은 미래 날짜, CVC는 아무 숫자 3자리.</p>':''}</form>`);
+   ${tot>0?'<p class="note" style="margin:10px 0 0">Stripe 결제 페이지로 이동합니다. 카드 정보는 Stripe가 처리하며 배움상점에는 저장되지 않습니다. <b>테스트 모드</b>라 실제 돈은 나가지 않습니다. 테스트 카드: 4242 4242 4242 4242, 만료일은 미래 날짜, CVC는 아무 숫자 3자리.</p>':''}</form>`);
   $('#payForm').addEventListener('submit',async e=>{e.preventDefault();
-    const n=$('#fn').value.trim(),em=$('#fe').value.trim();
-    if(!n)return $('#err').textContent='이름을 입력해 주세요.';
-    if(!/^\S+@\S+\.\S+$/.test(em))return $('#err').textContent='올바른 이메일을 입력해 주세요.';
-    if(!$('#agree').checked)return $('#err').textContent='결제 동의에 체크해 주세요.';
-    S.user={name:n,email:em};save();
-    if(tot>0){
-      const b=$('#payBtn');b.disabled=true;b.textContent='결제 페이지로 이동 중…';$('#err').textContent='';
-      try{
-        const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(P?{plan:P.k,name:n,email:em}:{items:L.filter(x=>x.u>0).map(x=>x.c.id),name:n,email:em,subscription:S.sub})});
-        const j=await r.json().catch(()=>({}));
-        if(r.ok&&j.url){
-          if(!P)S.pendingFree=L.filter(x=>x.u===0).map(x=>x.c.id);save();
-          return location.href=j.url;
-        }
-        throw new Error(j.error||'결제 페이지를 열지 못했습니다.');
-      }catch(x){b.disabled=false;b.textContent=won(tot)+' 결제하기';return $('#err').textContent=x.message||'결제 페이지를 열지 못했습니다.'}
-    }
-    const no='ED'+Date.now().toString().slice(-8);
-    if(P){S.plan=P.k}else{L.forEach(x=>{if(!S.own[x.c.id])S.own[x.c.id]={done:[],src:x.u===0?'멤버십':'구매'}});S.cart=S.cart.filter(id=>!items.includes(id))}
-    save();all();
-    openModal(`${head('완료')}<div class="done"><div class="ok">✓</div><h3>${P?P.name+' 멤버십이 시작되었습니다':'내 강의실에 추가되었습니다'}</h3><p class="mut">주문번호 ${no}<br>${esc(em)}로 안내 메일이 발송됩니다.</p><div class="acts"><a class="btn acc" href="${P?'#courses':'#my'}" data-close="1" style="display:grid;place-items:center;text-decoration:none">${P?'포함 강의 보러 가기':'내 강의실로 가기'}</a></div></div>`);
+    if(!$('#agree').checked)return $('#err').textContent='동의에 체크해 주세요.';
+    const b=$('#payBtn');b.disabled=true;b.textContent=tot>0?'결제 페이지로 이동 중…':'담는 중…';$('#err').textContent='';
+    try{
+      const free=L.filter(x=>x.u===0).map(x=>x.c.id);
+      if(free.length){await api('/api/claim',{items:free})}
+      if(tot===0){
+        S.cart=S.cart.filter(id=>!items.includes(id));save();await loadAccount();
+        return openModal(`${head('완료')}<div class="done"><div class="ok">✓</div><h3>내 강의실에 추가되었습니다</h3><div class="acts"><a class="btn acc" href="#my" data-close="1" style="display:grid;place-items:center;text-decoration:none">내 강의실로 가기</a></div></div>`);
+      }
+      const j=await api('/api/checkout',P?{plan:P.k}:{items:L.filter(x=>x.u>0).map(x=>x.c.id)});
+      location.href=j.url;
+    }catch(x){b.disabled=false;b.textContent=tot===0?'0원으로 담기':won(tot)+' 결제하기';$('#err').textContent=x.message||'처리하지 못했습니다.'}
   });
 }
 function player(id){
@@ -370,19 +365,20 @@ function player(id){
 }
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-ask],[data-open],[data-add],[data-buy],[data-free],[data-rm],[data-plan],[data-cancel],[data-play],[data-lesson],[data-close],[data-cat],#goPay,#openCart,#closeCart,#ov');
+  const t=e.target.closest('[data-auth],[data-ask],[data-open],[data-add],[data-buy],[data-free],[data-rm],[data-plan],[data-cancel],[data-play],[data-lesson],[data-close],[data-cat],#goPay,#openCart,#closeCart,#ov');
   if(!t)return;const d=t.dataset;
   if(d.ask!==undefined){e.preventDefault();$('#drawer').classList.remove('on');return inquiry(d.ask)}
   if(d.cat!==undefined){cat=d.cat;renderChips();renderGrid();return}
   if(d.open)return detail(d.open);
   if(d.add){if(!S.cart.includes(d.add))S.cart.push(d.add);save();renderCart();renderGrid();toast('장바구니에 담았습니다');return detail(d.add)}
   if(d.buy)return checkout([d.buy]);
-  if(d.free){S.own[d.free]={done:[],src:'멤버십'};S.cart=S.cart.filter(x=>x!==d.free);save();all();toast('내 강의실에 담았습니다');return detail(d.free)}
+  if(d.free){claimFree(d.free);return}
+  if(d.auth){return S.user?account():login()}
   if(d.rm){S.cart=S.cart.filter(x=>x!==d.rm);save();renderCart();renderGrid();return}
   if(d.plan)return checkout([],d.plan);
   if(d.cancel){cancelPlan();return}
   if(d.play)return player(d.play);
-  if(d.lesson){const [id,i]=d.lesson.split(':');const o=S.own[id];const n=+i;o.done=o.done.includes(n)?o.done.filter(x=>x!==n):[...o.done,n];save();renderMy();return player(id)}
+  if(d.lesson){const [id,i]=d.lesson.split(':');const o=S.own[id];if(!o)return;const n=+i;o.done=o.done.includes(n)?o.done.filter(x=>x!==n):[...o.done,n].sort((a,b)=>a-b);renderMy();player(id);saveProgress(id,o.done);return}
   if(t.id==='goPay'){$('#drawer').classList.remove('on');return checkout([...S.cart])}
   if(t.id==='openCart'){lastFocus=t;renderCart();$('#drawer').classList.add('on');$('#ov').classList.add('on');return $('#closeCart').focus()}
   if(d.close||t.id==='closeCart'||t.id==='ov')closeAll();
@@ -390,39 +386,132 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll();if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.open)detail(e.target.dataset.open)});
 ['#q','#lvSel','#sortSel','#incOnly'].forEach(s=>$(s).addEventListener('input',renderGrid));
 async function cancelPlan(){
-  if(S.sub){try{const r=await fetch('/api/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:S.sub})});if(!r.ok)return toast('해지에 실패했습니다. 잠시 후 다시 시도해 주세요.')}catch(e){return toast('해지에 실패했습니다.')}}
-  S.plan=null;S.sub=null;save();all();toast('멤버십이 해지되었습니다');
+  try{await api('/api/cancel',{});await loadAccount();toast('멤버십이 해지되었습니다')}
+  catch(e){toast(e.message||'해지에 실패했습니다.')}
 }
-// Stripe 결제 페이지에서 돌아왔을 때 처리
+async function claimFree(id){
+  if(!S.user)return login('멤버십 강의를 담으려면 먼저 로그인해 주세요.');
+  try{await api('/api/claim',{items:[id]});S.cart=S.cart.filter(x=>x!==id);save();await loadAccount();toast('내 강의실에 담았습니다');detail(id)}
+  catch(e){toast(e.message||'담지 못했습니다.')}
+}
+// Stripe 결제 페이지에서 돌아왔을 때 처리 (로그인 확인 후)
 async function handleReturn(){
   const q=new URLSearchParams(location.search);
   const sid=q.get('paid');
   if(q.has('canceled')){history.replaceState(null,'',location.pathname+location.hash);return toast('결제가 취소되었습니다')}
   if(!sid)return;
   history.replaceState(null,'',location.pathname+location.hash);
+  if(!S.user)return openModal(`${head('결제 확인')}<div class="done"><h3>로그인이 필요합니다</h3><p class="mut">결제한 계정으로 로그인하면 내 강의실에 자동으로 반영됩니다.</p><div class="acts"><button class="btn acc" data-auth="1">로그인</button></div></div>`);
   openModal(`${head('결제 확인')}<div class="done"><h3>결제를 확인하고 있습니다…</h3></div>`);
   try{
-    const r=await fetch('/api/verify?session_id='+encodeURIComponent(sid));const j=await r.json();
-    if(!r.ok||!j.ok)throw new Error(j.error);
-    let title,go;
-    if(j.type==='plan'){
-      const old=S.sub;
-      S.plan=j.plan;S.sub=j.subscription;
-      if(old&&old!==j.subscription)fetch('/api/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:old})}).catch(()=>{});
-      title=PLANS.find(p=>p.k===j.plan).name+' 멤버십이 시작되었습니다';go='#courses';
-    }else{
-      const ids=[...j.items,...(S.pendingFree||[])];
-      ids.forEach(id=>{if(byId(id)&&!S.own[id])S.own[id]={done:[],src:j.items.includes(id)?'구매':'멤버십'}});
-      S.cart=S.cart.filter(id=>!ids.includes(id));S.pendingFree=[];
-      title='내 강의실에 추가되었습니다';go='#my';
-    }
-    save();all();
-    openModal(`${head('결제 완료')}<div class="done"><div class="ok">✓</div><h3>${title}</h3><p class="mut">주문번호 ${j.no}<br>결제 금액 ${won(j.amount||0)}${j.receiptSent&&j.email?`<br>결제 완료 안내 메일을 ${esc(j.email)}로 보냈습니다.`:''}</p><div class="acts"><a class="btn acc" href="${go}" data-close="1" style="display:grid;place-items:center;text-decoration:none">${go==='#my'?'내 강의실로 가기':'포함 강의 보러 가기'}</a></div></div>`);
+    const j=await api('/api/verify?session_id='+encodeURIComponent(sid));
+    S.cart=S.cart.filter(id=>!j.items.includes(id));save();
+    await loadAccount();
+    const title=j.type==='plan'?PLANS.find(p=>p.k===j.plan).name+' 멤버십이 시작되었습니다':'내 강의실에 추가되었습니다',go=j.type==='plan'?'#courses':'#my';
+    openModal(`${head('결제 완료')}<div class="done"><div class="ok">✓</div><h3>${title}</h3><p class="mut">주문번호 ${esc(j.no)}<br>결제 금액 ${won(j.amount||0)}${j.receiptSent&&j.email?`<br>결제 완료 안내 메일을 ${esc(j.email)}로 보냈습니다.`:''}</p><div class="acts"><a class="btn acc" href="${go}" data-close="1" style="display:grid;place-items:center;text-decoration:none">${go==='#my'?'내 강의실로 가기':'포함 강의 보러 가기'}</a></div></div>`);
   }catch(e){
     openModal(`${head('결제 확인')}<div class="done"><h3>결제를 확인하지 못했습니다</h3><p class="mut">${esc(e.message||'잠시 후 새로고침해 주세요.')}<br>결제가 됐는데 강의가 보이지 않으면 문의하기로 알려 주세요.</p><div class="acts"><button class="btn acc" data-close="1">확인</button></div></div>`);
   }
 }
-all();handleReturn();
+
+/* ---------- 로그인 (Supabase, 이메일 매직링크 + 인증 코드) ---------- */
+// 비밀번호를 저장하지 않습니다. 공용 PC를 위해 기본은 '브라우저를 닫으면 로그아웃'이고,
+// '이 기기에서 로그인 유지'를 고른 경우에만 로그인 정보를 오래 보관합니다.
+const AUTH={ready:false,sb:null};
+const KEEP='edushop_keep';
+const keep=()=>{try{return localStorage.getItem(KEEP)==='1'}catch(e){return false}};
+const authStore={
+  getItem:k=>{try{return sessionStorage.getItem(k)??localStorage.getItem(k)}catch(e){return null}},
+  setItem:(k,v)=>{try{(keep()||/code-verifier$/.test(k)?localStorage:sessionStorage).setItem(k,v)}catch(e){}},
+  removeItem:k=>{try{sessionStorage.removeItem(k);localStorage.removeItem(k)}catch(e){}}
+};
+async function api(path,body){
+  const t=AUTH.sb&&(await AUTH.sb.auth.getSession()).data.session;
+  const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(t?{Authorization:'Bearer '+t.access_token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||j.ok===false){if(r.status===401&&AUTH.sb){await AUTH.sb.auth.signOut();}throw new Error(j.error||'요청을 처리하지 못했습니다.')}
+  return j;
+}
+async function loadAccount(){
+  if(!AUTH.sb||!S.user){S.own={};S.plan=null;all();return}
+  const sb=AUTH.sb;
+  const [p,m,g]=await Promise.all([sb.from('purchases').select('course_id,source'),sb.from('memberships').select('plan,status').maybeSingle(),sb.from('progress').select('course_id,done')]);
+  if(p.error||m.error||g.error){toast('내 강의 정보를 불러오지 못했습니다.');return}
+  const done={};(g.data||[]).forEach(r=>done[r.course_id]=r.done||[]);
+  S.own={};(p.data||[]).forEach(r=>{if(byId(r.course_id))S.own[r.course_id]={done:done[r.course_id]||[],src:r.source}});
+  S.plan=m.data&&['active','trialing'].includes(m.data.status)?m.data.plan:null;
+  all();
+}
+let progTimer={};
+function saveProgress(id,doneArr){
+  if(!AUTH.sb||!S.user)return;
+  clearTimeout(progTimer[id]);
+  progTimer[id]=setTimeout(async()=>{
+    const {error}=await AUTH.sb.from('progress').upsert({user_id:S.user.id,course_id:id,done:doneArr,updated_at:new Date().toISOString()},{onConflict:'user_id,course_id'});
+    if(error)toast('진도를 저장하지 못했습니다.');
+  },400);
+}
+function login(msg){
+  if(!AUTH.ready)return toast('로그인 기능을 준비 중입니다.');
+  openModal(`${head('로그인')}<h3>이메일로 로그인</h3><p class="mut" style="margin:0 0 6px">${esc(msg||'비밀번호 없이, 메일로 받은 링크나 인증 코드로 로그인합니다. 처음이면 자동으로 가입됩니다.')}</p>
+   <form id="lf" novalidate><div class="field"><label for="le">이메일</label><input id="le" type="email" autocomplete="email" maxlength="120"></div>
+   <label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="lkeep"${keep()?' checked':''} style="width:20px;height:20px"><span>이 기기에서 로그인 유지 <span class="note">(공용 PC에서는 체크하지 마세요)</span></span></label>
+   <div class="err" id="lerr"></div><button class="btn acc" id="lbtn" style="width:100%">로그인 메일 받기</button>
+   <p class="note" style="margin:10px 0 0">로그인에는 이메일만 사용하며, 비밀번호는 만들지도 저장하지도 않습니다.</p></form>`);
+  $('#lf').addEventListener('submit',async e=>{e.preventDefault();
+    const em=$('#le').value.trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return $('#lerr').textContent='이메일을 올바르게 입력해 주세요.';
+    try{localStorage.setItem(KEEP,$('#lkeep').checked?'1':'0')}catch(x){}
+    const b=$('#lbtn');b.disabled=true;b.textContent='보내는 중…';
+    const {error}=await AUTH.sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+'/'}});
+    if(error){b.disabled=false;b.textContent='로그인 메일 받기';return $('#lerr').textContent=/rate|seconds/i.test(error.message)?'잠시 후 다시 시도해 주세요. (요청이 너무 잦습니다)':'메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.'}
+    codeStep(em);
+  });
+}
+function codeStep(em){
+  openModal(`${head('로그인')}<h3>메일을 확인해 주세요</h3><p class="mut" style="margin:0 0 6px"><b>${esc(em)}</b>로 로그인 메일을 보냈습니다. 메일의 링크를 누르거나, 메일에 있는 인증 코드를 아래에 입력하세요.</p>
+   <form id="cf" novalidate><div class="field"><label for="lc">인증 코드</label><input id="lc" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="숫자 코드"></div>
+   <div class="err" id="cerr"></div><button class="btn acc" id="cbtn" style="width:100%">로그인</button>
+   <p class="note" style="margin:10px 0 0">메일이 없으면 스팸함을 확인해 주세요. 링크와 코드는 잠시 후 만료됩니다.</p></form>`);
+  $('#cf').addEventListener('submit',async e=>{e.preventDefault();
+    const code=$('#lc').value.replace(/\s/g,'');if(!/^\d{6,10}$/.test(code))return $('#cerr').textContent='메일에 있는 숫자 코드를 입력해 주세요.';
+    const b=$('#cbtn');b.disabled=true;b.textContent='확인 중…';
+    const {error}=await AUTH.sb.auth.verifyOtp({email:em,token:code,type:'email'});
+    if(error){b.disabled=false;b.textContent='로그인';return $('#cerr').textContent='코드가 맞지 않거나 만료되었습니다.'}
+    closeAll();toast('로그인되었습니다');
+  });
+}
+function account(){
+  openModal(`${head('내 계정')}<h3>내 계정</h3><p class="mut" style="margin:0 0 12px">${esc(S.user.email)}</p>
+   <div class="acts" style="flex-direction:column;align-items:stretch"><button class="btn acc" id="logoutBtn">로그아웃</button></div>
+   <details style="margin-top:20px"><summary class="note" style="cursor:pointer">회원 탈퇴</summary>
+   <p class="note">탈퇴하면 계정과 구매·멤버십·진도 기록이 즉시 삭제되고 되돌릴 수 없습니다. 이용 중인 멤버십은 해지됩니다. 결제 기록은 법정 보관 의무에 따라 결제사(Stripe)에만 보관됩니다.</p>
+   <div class="field"><label for="delc">확인을 위해 <b>탈퇴</b>라고 입력하세요</label><input id="delc" maxlength="5"></div>
+   <div class="err" id="derr"></div><button class="btn ghost" id="delBtn" style="width:100%">회원 탈퇴</button></details>`);
+  $('#logoutBtn').addEventListener('click',async()=>{await AUTH.sb.auth.signOut();closeAll();toast('로그아웃되었습니다')});
+  $('#delBtn').addEventListener('click',async()=>{
+    if($('#delc').value.trim()!=='탈퇴')return $('#derr').textContent='"탈퇴"라고 정확히 입력해 주세요.';
+    const b=$('#delBtn');b.disabled=true;b.textContent='처리 중…';
+    try{await api('/api/delete-account',{confirm:'탈퇴'});await AUTH.sb.auth.signOut();closeAll();toast('탈퇴가 완료되었습니다. 이용해 주셔서 감사합니다.')}
+    catch(e){b.disabled=false;b.textContent='회원 탈퇴';$('#derr').textContent=e.message}
+  });
+}
+async function initAuth(){
+  try{
+    const cfg=await (await fetch('/api/config')).json();
+    if(!cfg.ready)return;
+    const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm');
+    AUTH.sb=createClient(cfg.url,cfg.key,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:authStore}});
+    AUTH.ready=true;
+    const {data}=await AUTH.sb.auth.getSession();
+    S.user=data.session?{id:data.session.user.id,email:data.session.user.email}:null;
+    AUTH.sb.auth.onAuthStateChange((ev,session)=>{
+      const was=S.user&&S.user.id;S.user=session?{id:session.user.id,email:session.user.email}:null;
+      if((S.user&&S.user.id)!==was)loadAccount();
+    });
+    await loadAccount();
+  }catch(e){console.error('auth init',e)}
+}
+all();initAuth().then(handleReturn);
 }
 </script>
 </body>

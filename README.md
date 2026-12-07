@@ -56,3 +56,19 @@ Vercel 환경 변수:
 
 강의 가격을 바꿀 때는 `index.html`의 `C`, `PLANS`와 `api/_catalog.js`를 함께 고쳐야 합니다.
 테스트 카드: 4242 4242 4242 4242 / 미래 만료일 / 아무 CVC.
+
+## 회원 로그인과 DB (Supabase)
+- 로그인: 이메일 매직링크 또는 메일 인증 코드. 비밀번호를 만들지도 저장하지도 않음. 기본은 브라우저를 닫으면 로그아웃(공용 PC 대비), "로그인 유지"를 고른 경우만 기기에 보관.
+- DB: `supabase/schema.sql`. 이메일은 Supabase 인증에만 있고, purchases·memberships·progress 테이블에는 회원번호(UUID)만 저장. 이름·연락처·카드정보는 저장하지 않음.
+- 행 단위 보안(RLS): 회원은 자기 행만 읽기. 구매·멤버십 기록은 서버(시크릿 키)만 씀. 진도는 본인만 읽기·쓰기.
+- 결제 지급: `/api/verify`(결제 후 복귀)와 `/api/stripe-webhook`(Stripe 서버 알림)이 같은 지급 함수(`api/_fulfill.js`)를 호출. 몇 번 불려도 결과 동일.
+- 회원 탈퇴: `/api/delete-account`가 멤버십 구독을 취소하고 계정을 삭제하면 모든 기록이 함께 삭제됨.
+- 보안 헤더: `vercel.json` (CSP, HSTS, 프레임 차단 등).
+
+추가 환경 변수:
+| 이름 | 값 |
+|---|---|
+| SUPABASE_URL | Supabase 프로젝트 URL |
+| SUPABASE_PUBLISHABLE_KEY | 공개 키(sb_publishable_… 또는 예전 anon 키). 브라우저에 공개됨 |
+| SUPABASE_SECRET_KEY | 시크릿 키(sb_secret_… 또는 예전 service_role 키). 서버 전용, 절대 공개 금지 |
+| STRIPE_WEBHOOK_SECRET | Stripe 웹훅 서명 키(whsec_…) |
