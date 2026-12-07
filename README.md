@@ -34,3 +34,18 @@ Vercel 프로젝트 Settings → Environment Variables:
 | MAIL_FROM | (선택) 보내는 주소. 기본값 no-reply@kunner.shop |
 
 보내는 주소는 Resend에서 인증한 kunner.shop 도메인이어야 합니다. 도메인 인증이 안 된 상태에서는 운영자 메일만 onboarding@resend.dev로 보내고, 고객 접수 확인 메일은 보내지 않습니다.
+
+## 결제 (Stripe 테스트 모드)
+- `api/checkout.js`: 서버 가격표(`api/_catalog.js`)로 금액을 계산해 Stripe Checkout 결제 페이지를 만듭니다. 강의는 단건 결제, 멤버십은 월 정기결제(KRW).
+- `api/verify.js`: 결제 후 돌아오면 Stripe에서 결제 완료를 확인하고 강의·멤버십을 지급합니다.
+- `api/cancel.js`: 멤버십 해지 시 Stripe 구독을 취소합니다.
+- 멤버십 회원가는 Stripe에서 구독이 실제로 활성일 때만 적용됩니다.
+
+Vercel 환경 변수:
+| 이름 | 값 |
+|---|---|
+| STRIPE_SECRET_KEY | Stripe 테스트 시크릿 키 (sk_test_로 시작). 저장소에 넣지 말 것 |
+| SITE_URL | (선택) 결제 후 돌아올 주소. 기본값은 요청한 도메인 |
+
+강의 가격을 바꿀 때는 `index.html`의 `C`, `PLANS`와 `api/_catalog.js`를 함께 고쳐야 합니다.
+테스트 카드: 4242 4242 4242 4242 / 미래 만료일 / 아무 CVC.

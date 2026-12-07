@@ -226,7 +226,7 @@ const PLANS=[
 const $=s=>document.querySelector(s);
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={cart:[],own:{},plan:null,user:{name:'',email:''}};
+let S={cart:[],own:{},plan:null,sub:null,user:{name:'',email:''}};
 try{const v=JSON.parse(localStorage.getItem('edushop')||'null');if(v)S=Object.assign(S,v)}catch(e){}
 const save=()=>{try{localStorage.setItem('edushop',JSON.stringify(S))}catch(e){}};
 const byId=id=>C.find(c=>c.id===id);
@@ -337,16 +337,27 @@ function checkout(items,planKey){
   openModal(`${head('주문서')}<h3>${tot===0?'내 강의실에 담기':'결제하기'}</h3><ol class="cur">${lines}</ol><div class="sum t" style="margin-bottom:8px"><span>${P?'월 결제 금액':'최종 결제 금액'}</span><span class="nw">${won(tot)}</span></div><form id="payForm" novalidate>
    <div class="field"><label for="fn">이름</label><input id="fn" autocomplete="name" value="${esc(S.user.name)}"></div>
    <div class="field"><label for="fe">이메일 (영수증·수강 안내 발송)</label><input id="fe" type="email" autocomplete="email" value="${esc(S.user.email)}"></div>
-   ${tot>0?`<div class="field"><span>결제 수단</span><div class="pay"><label><input type="radio" name="pm" value="card" checked><span>신용·체크카드</span></label><label><input type="radio" name="pm" value="bank"><span>계좌이체</span></label><label><input type="radio" name="pm" value="easy"><span>간편결제</span></label></div></div>`:''}
    <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="agree" style="width:20px;height:20px;margin-top:2px"><span>주문 내용과 환불 규정을 확인했으며 결제에 동의합니다.${P?' 멤버십은 매월 자동 결제되며 언제든 해지할 수 있습니다.':''}</span></label>
-   <div class="err" id="err"></div><button class="btn acc" style="width:100%">${tot===0?'0원으로 담기':won(tot)+' 결제'}</button>
-   <p class="note" style="margin:10px 0 0">시연용 화면입니다. 실제 카드 결제는 이루어지지 않습니다.</p></form>`);
-  $('#payForm').addEventListener('submit',e=>{e.preventDefault();
+   <div class="err" id="err"></div><button class="btn acc" id="payBtn" style="width:100%">${tot===0?'0원으로 담기':won(tot)+' 결제하기'}</button>
+   ${tot>0?'<p class="note" style="margin:10px 0 0">Stripe 결제 페이지로 이동합니다. <b>테스트 모드</b>라 실제 돈은 나가지 않습니다. 테스트 카드: 4242 4242 4242 4242, 만료일은 미래 날짜, CVC는 아무 숫자 3자리.</p>':''}</form>`);
+  $('#payForm').addEventListener('submit',async e=>{e.preventDefault();
     const n=$('#fn').value.trim(),em=$('#fe').value.trim();
     if(!n)return $('#err').textContent='이름을 입력해 주세요.';
     if(!/^\S+@\S+\.\S+$/.test(em))return $('#err').textContent='올바른 이메일을 입력해 주세요.';
     if(!$('#agree').checked)return $('#err').textContent='결제 동의에 체크해 주세요.';
-    S.user={name:n,email:em};
+    S.user={name:n,email:em};save();
+    if(tot>0){
+      const b=$('#payBtn');b.disabled=true;b.textContent='결제 페이지로 이동 중…';$('#err').textContent='';
+      try{
+        const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(P?{plan:P.k,name:n,email:em}:{items:L.filter(x=>x.u>0).map(x=>x.c.id),name:n,email:em,subscription:S.sub})});
+        const j=await r.json().catch(()=>({}));
+        if(r.ok&&j.url){
+          if(!P)S.pendingFree=L.filter(x=>x.u===0).map(x=>x.c.id);save();
+          return location.href=j.url;
+        }
+        throw new Error(j.error||'결제 페이지를 열지 못했습니다.');
+      }catch(x){b.disabled=false;b.textContent=won(tot)+' 결제하기';return $('#err').textContent=x.message||'결제 페이지를 열지 못했습니다.'}
+    }
     const no='ED'+Date.now().toString().slice(-8);
     if(P){S.plan=P.k}else{L.forEach(x=>{if(!S.own[x.c.id])S.own[x.c.id]={done:[],src:x.u===0?'멤버십':'구매'}});S.cart=S.cart.filter(id=>!items.includes(id))}
     save();all();
@@ -369,7 +380,7 @@ document.addEventListener('click',e=>{
   if(d.free){S.own[d.free]={done:[],src:'멤버십'};S.cart=S.cart.filter(x=>x!==d.free);save();all();toast('내 강의실에 담았습니다');return detail(d.free)}
   if(d.rm){S.cart=S.cart.filter(x=>x!==d.rm);save();renderCart();renderGrid();return}
   if(d.plan)return checkout([],d.plan);
-  if(d.cancel){S.plan=null;save();all();return toast('멤버십이 해지되었습니다')}
+  if(d.cancel){cancelPlan();return}
   if(d.play)return player(d.play);
   if(d.lesson){const [id,i]=d.lesson.split(':');const o=S.own[id];const n=+i;o.done=o.done.includes(n)?o.done.filter(x=>x!==n):[...o.done,n];save();renderMy();return player(id)}
   if(t.id==='goPay'){$('#drawer').classList.remove('on');return checkout([...S.cart])}
@@ -378,7 +389,40 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll();if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.open)detail(e.target.dataset.open)});
 ['#q','#lvSel','#sortSel','#incOnly'].forEach(s=>$(s).addEventListener('input',renderGrid));
-all();
+async function cancelPlan(){
+  if(S.sub){try{const r=await fetch('/api/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:S.sub})});if(!r.ok)return toast('해지에 실패했습니다. 잠시 후 다시 시도해 주세요.')}catch(e){return toast('해지에 실패했습니다.')}}
+  S.plan=null;S.sub=null;save();all();toast('멤버십이 해지되었습니다');
+}
+// Stripe 결제 페이지에서 돌아왔을 때 처리
+async function handleReturn(){
+  const q=new URLSearchParams(location.search);
+  const sid=q.get('paid');
+  if(q.has('canceled')){history.replaceState(null,'',location.pathname+location.hash);return toast('결제가 취소되었습니다')}
+  if(!sid)return;
+  history.replaceState(null,'',location.pathname+location.hash);
+  openModal(`${head('결제 확인')}<div class="done"><h3>결제를 확인하고 있습니다…</h3></div>`);
+  try{
+    const r=await fetch('/api/verify?session_id='+encodeURIComponent(sid));const j=await r.json();
+    if(!r.ok||!j.ok)throw new Error(j.error);
+    let title,go;
+    if(j.type==='plan'){
+      const old=S.sub;
+      S.plan=j.plan;S.sub=j.subscription;
+      if(old&&old!==j.subscription)fetch('/api/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:old})}).catch(()=>{});
+      title=PLANS.find(p=>p.k===j.plan).name+' 멤버십이 시작되었습니다';go='#courses';
+    }else{
+      const ids=[...j.items,...(S.pendingFree||[])];
+      ids.forEach(id=>{if(byId(id)&&!S.own[id])S.own[id]={done:[],src:j.items.includes(id)?'구매':'멤버십'}});
+      S.cart=S.cart.filter(id=>!ids.includes(id));S.pendingFree=[];
+      title='내 강의실에 추가되었습니다';go='#my';
+    }
+    save();all();
+    openModal(`${head('결제 완료')}<div class="done"><div class="ok">✓</div><h3>${title}</h3><p class="mut">주문번호 ${j.no}<br>결제 금액 ${won(j.amount||0)}<br>영수증은 ${esc(j.email||'')}로 발송됩니다.</p><div class="acts"><a class="btn acc" href="${go}" data-close="1" style="display:grid;place-items:center;text-decoration:none">${go==='#my'?'내 강의실로 가기':'포함 강의 보러 가기'}</a></div></div>`);
+  }catch(e){
+    openModal(`${head('결제 확인')}<div class="done"><h3>결제를 확인하지 못했습니다</h3><p class="mut">${esc(e.message||'잠시 후 새로고침해 주세요.')}<br>결제가 됐는데 강의가 보이지 않으면 문의하기로 알려 주세요.</p><div class="acts"><button class="btn acc" data-close="1">확인</button></div></div>`);
+  }
+}
+all();handleReturn();
 }
 </script>
 </body>
